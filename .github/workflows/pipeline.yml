@@ -2,30 +2,121 @@ name: pipeline
 
 on:
   push:
+    branches: [develop]
   pull_request:
-  schedule:
-    - cron: '0 0 * * 5'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.3-stable
+  # SHA-512 từ SHA512-SUMS.txt của bản phát hành chính thức godotengine/godot-builds 4.3-stable.
+  GODOT_SHA512: fd52bb4ba8acc30ca5accd1c566d470ad7282f891ccc0995dfafabcf92bcf76280ce182bf9d80ebd885f3ed2165d01e1fc3f2928436b15498dfbd98656c2a45a
+  TEMPLATES_SHA512: 476366caf0fd45a8f24136cf9cf1dc0bc2b96f7c82d53e5f82200b55aefd07b286d283fd6f1ce29e0de70648c5a51d3b12f96c6d4fafd4e8c4878ecda6406d6a
+
 jobs:
-  pages:
+  lint:
     runs-on: ubuntu-latest
-
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
-      - run: |
-          cd build
-          curl -fsSL https://github.com/gzuidhof/coi-serviceworker/raw/master/coi-serviceworker.js > coi-serviceworker.js
-          sed -i 's#\(		<script src="index.js"></script>\)#		<script src="coi-serviceworker.js"></script>\n\1#g' index.html
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install gdtoolkit
+        run: pip install gdtoolkit==4.8.0
+
+      - name: Lint
+        run: gdlint scenes tests
+
+      - name: Check format
+        run: gdformat --check scenes tests
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}-${{ env.GODOT_SHA512 }}-${{ env.TEMPLATES_SHA512 }}
+
+      - name: Download Godot
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}"
+          curl -fsSLO "$base/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          curl -fsSLO "$base/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          echo "${GODOT_SHA512}  Godot_v${GODOT_VERSION}_linux.x86_64.zip" | sha512sum -c -
+          echo "${TEMPLATES_SHA512}  Godot_v${GODOT_VERSION}_export_templates.tpz" | sha512sum -c -
+          unzip -q "Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q "Godot_v${GODOT_VERSION}_export_templates.tpz"
+          rm -f ./*.zip ./*.tpz
+
+      - name: Install Godot
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates
+          ln -sfn ~/godot/templates "$HOME/.local/share/godot/export_templates/${GODOT_VERSION/-/.}"
+          sudo ln -sf ~/godot/Godot_v${GODOT_VERSION}_linux.x86_64 /usr/local/bin/godot
+          godot --version
+
+      - name: Import project
+        run: godot --headless --import
+
+      - name: Run tests
+        run: godot --headless --script res://tests/run_tests.gd
+
+      # Export bản single-thread: không cần SharedArrayBuffer/COOP/COEP,
+      # nên không cần service worker coi-serviceworker.js nữa.
+      - name: Export web build
+        run: |
+          mkdir -p dist/build
+          touch dist/.gdignore
+          godot --headless --export-release "Web" dist/build/index.html
+          test -s dist/build/index.html
+          test -s dist/build/index.wasm
+          test -s dist/build/index.pck
+          rm dist/.gdignore
+          touch dist/.nojekyll
+          ls -la dist/build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: dist
+          include-hidden-files: true
+          if-no-files-found: error
+
+  deploy:
+    needs: [lint, build]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: dist
 
       - name: Publish to GitHub Pages
-        if: (github.event_name != 'pull_request')
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          touch .nojekyll
-          git init
-          git add .
-          git config --local user.email "godot@GitHubActions"
-          git config --local user.name "GitHub Actions"
-          git commit -a -m "update ${{ github.sha }}"
-          git push -u origin +HEAD:gh-pages
+          git init -q -b gh-pages
+          git add -A
+          git -c user.name="GitHub Actions" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Deploy ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
