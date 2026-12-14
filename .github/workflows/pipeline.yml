@@ -73,8 +73,17 @@ jobs:
       - name: Import project
         run: godot --headless --import
 
+      # Godot không dừng script khi gặp SCRIPT ERROR, nên ngoài mã thoát
+      # còn kiểm tra log: không có lỗi script và có dòng tổng kết "0 failed".
       - name: Run tests
-        run: godot --headless --script res://tests/run_tests.gd
+        run: |
+          set -o pipefail
+          godot --headless --script res://tests/run_tests.gd 2>&1 | tee test.log
+          if grep -qE "SCRIPT ERROR|Parse Error" test.log; then
+            echo "::error::Test có lỗi script"
+            exit 1
+          fi
+          grep -qE "^[0-9]+ checks, 0 failed$" test.log
 
       # Export bản single-thread: không cần SharedArrayBuffer/COOP/COEP,
       # nên không cần service worker coi-serviceworker.js nữa.

@@ -12,6 +12,12 @@ var _checks: int = 0
 
 
 func _initialize() -> void:
+	# Trong _initialize() root chưa vào scene tree nên _ready()/@onready chưa chạy.
+	# Đợi frame đầu tiên rồi mới chạy kiểm thử.
+	process_frame.connect(_run_all, CONNECT_ONE_SHOT)
+
+
+func _run_all() -> void:
 	_test_flap_action_exists()
 	_test_input_starts_and_flaps()
 	_test_scroll_is_frame_rate_independent()
@@ -36,6 +42,7 @@ func _new_main() -> Node:
 	var main := MAIN_SCENE.instantiate()
 	root.add_child(main)
 	main.set_physics_process(false)
+	assert(main.bird != null, "scene main phải sẵn sàng (_ready đã chạy)")
 	main.bird.set_physics_process(false)
 	return main
 
