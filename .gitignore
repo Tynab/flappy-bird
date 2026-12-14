@@ -4,9 +4,11 @@
 # Godot import cache (Godot 3).
 .import/
 
-# Cấu hình export.
+# Cấu hình export (export_presets.cfg được commit để CI export lại được).
 export.cfg
-export_presets.cfg
+
+# Bản build web do CI tạo ra.
+dist/
 
 # File dịch tự sinh từ CSV.
 *.translation

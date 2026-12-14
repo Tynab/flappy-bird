@@ -18,7 +18,7 @@ size = Vector2(72, 524)
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_2q1yi"]
 size = Vector2(20, 200)
 
-[node name="Pipe" type="Area2D" groups=["pipes"]]
+[node name="Pipe" type="Area2D"]
 z_index = -1
 script = ExtResource("1_qaogv")
 
@@ -26,11 +26,11 @@ script = ExtResource("1_qaogv")
 texture = ExtResource("1_dv334")
 offset = Vector2(0, 380)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+[node name="LowerHead" type="CollisionShape2D" parent="."]
 position = Vector2(0, 118)
 shape = SubResource("RectangleShape2D_ju8bh")
 
-[node name="CollisionShape2D2" type="CollisionShape2D" parent="."]
+[node name="LowerBody" type="CollisionShape2D" parent="."]
 position = Vector2(0, 398)
 shape = SubResource("RectangleShape2D_q8i6v")
 
@@ -39,11 +39,11 @@ texture = ExtResource("1_dv334")
 offset = Vector2(0, -380)
 flip_v = true
 
-[node name="CollisionShape2D3" type="CollisionShape2D" parent="."]
+[node name="UpperHead" type="CollisionShape2D" parent="."]
 position = Vector2(0, -118)
 shape = SubResource("RectangleShape2D_2oclj")
 
-[node name="CollisionShape2D4" type="CollisionShape2D" parent="."]
+[node name="UpperBody" type="CollisionShape2D" parent="."]
 position = Vector2(0, -398)
 shape = SubResource("RectangleShape2D_rsfce")
 
